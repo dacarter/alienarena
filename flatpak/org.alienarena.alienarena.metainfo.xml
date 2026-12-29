@@ -76,6 +76,14 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="7.72.99" date="2026-12-29">
+      <description>
+        <p>Trial of the release pipeline</p>
+        <ul>
+          <li>This isn't a real Alien Arena release. Please don't use it. It will be deleted soon.</li>
+        </ul>
+      </description>
+    </release>
     <release version="7.72.4" date="2026-11-21">
       <description>
         <p>Gameplay and performance optimizations</p>

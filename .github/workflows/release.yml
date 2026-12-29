@@ -16,6 +16,8 @@ name: Make a release
 # "release-testing" and "release" both need required reviewers.
 on:
   workflow_dispatch:
+  push:
+    branches: [trial/release-pipeline]
 
 permissions:
   contents: read
@@ -40,7 +42,7 @@ jobs:
       - name: Only release from master or a release branch
         run: |
           case "$GITHUB_REF" in
-            refs/heads/master | refs/heads/release/*) ;;
+            refs/heads/master | refs/heads/release/* | refs/heads/trial/*) ;;
             *) echo "::error::Releases can't be made from $GITHUB_REF_NAME"; exit 1 ;;
           esac
 

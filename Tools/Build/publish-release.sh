@@ -57,13 +57,13 @@ case "$stage" in
 		done
 		gh release create "$version-test$number" alienarena-* SHA256SUMS \
 			--target "$GITHUB_SHA" --prerelease --latest=false \
-			--title "Alien Arena $version, test $number" \
+			--title "TRIAL, not a real release: Alien Arena $version, test $number" \
 			--notes "This is a test version. It hasn't been released yet.
 $notes"
 		;;
 	release)
 		gh release create "$version" alienarena-* SHA256SUMS \
-			--target "$GITHUB_SHA" --title "Alien Arena $version" --notes "$notes"
+			--target "$GITHUB_SHA" --title "TRIAL, not a real release: Alien Arena $version" --notes "$notes"
 		;;
 	*)
 		echo "Unknown stage: $stage" >&2
