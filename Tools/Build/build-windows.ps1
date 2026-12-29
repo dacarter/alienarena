@@ -11,6 +11,9 @@ automatic builds on GitHub run this script, and it can also be run by hand:
 It needs Visual Studio 2022 with "Desktop development with C++". The first run
 downloads the OpenAL headers. alienarena.exe and libcurl.dll are put in the
 output folder, "build" by default.
+
+.NOTES
+Authored by Cheney - December 2026
 #>
 param([string]$OutputDir = 'build')
 

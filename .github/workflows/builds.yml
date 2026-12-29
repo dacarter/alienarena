@@ -1,10 +1,15 @@
 name: Builds
 
+#
+# Authored by Cheney - December 2026
+#
 # Runs on every branch push for now. The final triggers depend on the
 # branching rules, which haven't been agreed yet.
 on:
   push:
+    branches: ['**']
   workflow_dispatch:
+  workflow_call: # used by release.yml
 
 permissions:
   contents: read
