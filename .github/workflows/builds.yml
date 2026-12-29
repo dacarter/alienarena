@@ -90,9 +90,18 @@ jobs:
           retention-days: 14
 
   windows:
-    name: Windows (also used for Steam)
+    name: ${{ matrix.name }}
     runs-on: windows-2022
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            id: windows
+          - name: Steam Windows
+            id: steam-windows
+            steam: true
 
     steps:
       - uses: actions/checkout@v7
@@ -109,7 +118,7 @@ jobs:
 
       - name: Build
         shell: powershell
-        run: Tools\Build\build-windows.ps1 -OutputDir build
+        run: Tools\Build\build-windows.ps1 -OutputDir build -Steam:$${{ matrix.steam || false }}
 
       - name: Start the server, load a map and join
         shell: powershell
@@ -117,7 +126,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: alienarena-windows
+          name: alienarena-${{ matrix.id }}
           path: build
           if-no-files-found: error
           retention-days: 14

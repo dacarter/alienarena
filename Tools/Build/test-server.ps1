@@ -68,7 +68,7 @@ try {
 	Copy-Item "$top\data1\maps\$Map.bsp" "$work\data1\maps"
 
 	# A relative path, because the game crashes on exit if %APPDATA% is 47
-	# characters or longer (AA-21, STATS_ST_Write in cl_stats.c).
+	# characters or longer (see STATS_ST_Write in cl_stats.c).
 	$env:APPDATA = 'appdata'
 	$server = Start-Process "$work\alienarena.exe" -WorkingDirectory $work -PassThru `
 		-WindowStyle Minimized -ArgumentList ('+set dedicated 1 +set sv_public 0 ' +
