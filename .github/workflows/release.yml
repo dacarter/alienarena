@@ -1,0 +1,222 @@
+name: Make a release
+
+#
+# Authored by Cheney - December 2026
+#
+# This takes the output from the build step and allows releases to be created.
+#
+# Started by hand from the Actions page in Github.
+# This builds and tests the packages, then waits for approval twice: 
+# before testers get them, and before everyone does.
+#
+# That way, the files that testers get are the ones that are released rather
+# than a fresh build of the same code.
+#
+# The approvers are set in the repository's settings, under Environments:
+# "release-testing" and "release" both need required reviewers.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Starting again on the same branch replaces a release that's still waiting.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Only release from master or a release branch
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/master | refs/heads/release/*) ;;
+            *) echo "::error::Releases can't be made from $GITHUB_REF_NAME"; exit 1 ;;
+          esac
+
+      # Without reviewers, GitHub would run these stages without asking anyone.
+      - name: Check that both stages need approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for stage in release-testing release; do
+            reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/$stage" --jq \
+              '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
+            if ! [ "$reviewers" -gt 0 ]; then
+              echo "::error::The \"$stage\" environment has no required reviewers"
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /configure*
+            /data1/configure*
+            /flatpak/
+            /Tools/Build/
+            /unix_dist/
+            /vs2010/include/config.h
+
+      - name: Check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(Tools/Build/check-version.sh)
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" --jq '.[].ref')
+          if grep -q -x -F "refs/tags/$version" <<< "$tags"; then
+            echo "::error::$version is already released. Change the version number first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version from $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build
+    needs: check
+    uses: ./.github/workflows/builds.yml
+
+  package:
+    name: Make the packages
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data1/maps/mapsrc/
+            !/lib_zipfiles/
+            !/source/
+            !/steam/
+            !/Tools/
+            /Tools/Build/
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/programs
+
+      - name: Make the packages
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: Tools/Build/make-packages.sh "$VERSION" "$RUNNER_TEMP/programs" "$RUNNER_TEMP/packages"
+
+      # Kept for longer than a release is likely to wait for approval.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 40
+
+  test-linux:
+    name: Test the Linux package
+    needs: [check, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: Tools/Build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      - name: Unpack it, start the server and load a map
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          (cd "$RUNNER_TEMP/packages" && sha256sum -c SHA256SUMS)
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/packages/alienarena-$VERSION-linux.tar.gz"
+          docker run --rm --network none -v "$PWD:/src:ro" \
+            -v "$RUNNER_TEMP/alienarena-$VERSION:/game:ro" \
+            ubuntu:22.04 /src/Tools/Build/test-server.sh --game /game /game/alienarena-ded
+
+  test-windows:
+    name: Test the Windows package
+    needs: [check, package]
+    runs-on: windows-2022
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: Tools/Build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      - name: Unpack it, start the server, load a map and join
+        shell: powershell
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          & "$env:SystemRoot\System32\tar.exe" -C $env:RUNNER_TEMP -xf "$env:RUNNER_TEMP\packages\alienarena-$env:VERSION-windows.zip"
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't unpack the package" }
+          $game = "$env:RUNNER_TEMP\alienarena-$env:VERSION"
+          Tools\Build\test-server.ps1 $game -GameDir $game
+
+  testing:
+    name: Give it to testers
+    needs: [check, test-linux, test-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release-testing
+    permissions:
+      contents: write
+
+    steps: &publish
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            flatpak
+            Tools/Build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGE: ${{ github.job }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: Tools/Build/publish-release.sh "$STAGE" "$VERSION" "$RUNNER_TEMP/packages"
+
+  release:
+    name: Release it
+    needs: [check, testing]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: write
+    steps: *publish
