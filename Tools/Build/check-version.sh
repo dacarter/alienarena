@@ -2,9 +2,10 @@
 #
 # Authored by Cheney - December 2026
 #
-# Checks that every file with a version number has the same one, and prints it.
+# Checks that every file with a version number has the same one, and that the
+# release notes are written. Prints the version.
 #
-#   Tools/Build/check-version.sh
+#   Tools/Build/check-version.sh [--skip-notes]
 
 set -e
 cd "$(dirname "$0")/../.."
@@ -36,7 +37,14 @@ check configure "^PACKAGE_VERSION='(.*)'.*"
 check data1/configure "^PACKAGE_VERSION='(.*)'.*"
 check vs2010/include/config.h '^#define VERSION "(.*)".*'
 check unix_dist/INSTALL '^ *Version ([0-9][0-9.]*).*'
+check unix_dist/NEWS '^[0-9-]+ Alien Arena Warriors of Mars ([0-9.]*).*'
 check flatpak/org.alienarena.alienarena.metainfo.xml '.*<release version="([^"]*)".*'
 [ "$wrong" = 0 ] || exit 1
+
+if [ "$1" != --skip-notes ] &&
+	grep -q 'Write the release notes here' flatpak/org.alienarena.alienarena.metainfo.xml; then
+	echo "The release notes for $version haven't been written yet" >&2
+	exit 1
+fi
 
 echo "$version"
