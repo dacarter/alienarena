@@ -7,8 +7,8 @@
 #   Tools/Build/make-packages.sh <version> <programs folder> <output folder>
 #
 # The programs folder holds the results of the automatic builds:
-#   alienarena-windows, alienarena-linux, alienarena-steam-windows,
-#   alienarena-steam-linux-scout and alienarena-steam-linux-sniper
+#   alienarena-windows, alienarena-linux, alienarena-steam-windows
+#   and alienarena-steam-linux-scout
 #
 # The output folder must be empty or new. Everything in arena and data1 is
 # packed, so run this from a fresh clone. It needs about 6 GB of free space.
@@ -64,13 +64,9 @@ install -m 755 "$programs/alienarena-windows/alienarena.exe" \
 	"$programs/alienarena-windows/libcurl.dll" \
 	"$top/vcruntime140.dll" "$top/oalinst.exe" "$stage/windows/$name"
 
-for runtime in scout sniper; do
-	mkdir "$stage/steam/$name-steam/linux-$runtime"
-	install -m 755 "$programs/alienarena-steam-linux-$runtime/alienarena" \
-		"$programs/alienarena-steam-linux-$runtime/alienarena-ded" \
-		"$stage/steam/$name-steam/linux-$runtime"
-done
-mkdir "$stage/steam/$name-steam/windows"
+mkdir "$stage/steam/$name-steam/linux" "$stage/steam/$name-steam/windows"
+install -m 755 "$programs/alienarena-steam-linux-scout/alienarena" \
+	"$programs/alienarena-steam-linux-scout/alienarena-ded" "$stage/steam/$name-steam/linux"
 install -m 755 "$programs/alienarena-steam-windows/alienarena.exe" \
 	"$programs/alienarena-steam-windows/libcurl.dll" "$stage/steam/$name-steam/windows"
 
